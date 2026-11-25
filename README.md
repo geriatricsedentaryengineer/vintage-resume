@@ -7,7 +7,8 @@ Inspired by [vintage-latex](https://github.com/Foadsf/vintage-latex)
 
 # Example
 <p align="center">
-  <img src="vintage-jake-resume.png" alt="Alt text">
+  <img src="page-example2.png" alt="Alt text">
+  <img src="page-example1.png" alt="Alt text">
 </p>
 
 
