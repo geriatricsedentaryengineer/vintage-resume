@@ -1,0 +1,417 @@
+%!TEX program = lualatex
+\RequirePackage{fix-cm}
+\documentclass[letterpaper,11pt]{article}
+
+\usepackage{iftex}
+\ifLuaTeX\else
+  \PackageError{vintage-resume}{This resume requires LuaLaTeX}
+    {Run lualatex, not pdflatex or xelatex.}
+\fi
+
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage[
+  letterpaper,
+  top=0.62in, bottom=0.70in,
+  left=0.75in, right=0.75in,
+  footskip=0.28in
+]{geometry}
+\usepackage[tracking=true,protrusion=false,expansion=false]{microtype}
+\usepackage[shortlabels]{enumitem}
+\usepackage{tabularx}
+\usepackage{fancyhdr}
+\usepackage{eso-pic}
+\usepackage{tikz}
+\usetikzlibrary{decorations.pathmorphing}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+
+% ---------------------------------------------------------------- Type ----
+\defaultfontfeatures{Renderer=HarfBuzz}
+\setmainfont{EB Garamond}[
+  Numbers={OldStyle,Proportional},
+  Ligatures={TeX,Common}
+]
+
+% ---------------------------------------------------------------- Inks ----
+\definecolor{ragpaper}{HTML}{F3E9D6}
+\definecolor{printerink}{HTML}{25201B}
+\definecolor{foxing}{HTML}{8A5A2B}
+\pagecolor{ragpaper}
+\color{printerink}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{.8em}
+\linespread{1.0}
+\raggedbottom
+
+% ------------------------------------------------------- Paper crease ----
+% 0 = none   1 = folded once (half, horizontal)
+% 2 = letter tri-fold (two horizontal creases)   3 = folded in four (cross)
+\newcommand{\papercrease}{0}
+% strength of the crease, 0.5 = faint ... 1.5 = pronounced
+\newcommand{\creasestrength}{1.0}
+
+% ---------------------------------------------------- Crumpled paper ----
+% 0 = flat sheet; 0.5 = barely handled; 1 = slightly crumpled and smoothed
+% out again; 2 = well crumpled.  \crumpleseed picks a different pattern.
+\newcommand{\crumple}{1}
+\newcommand{\crumpleseed}{1684}
+
+\usepackage{luacode}
+\begin{luacode*}
+-- Crumpled paper: a jittered grid split into triangular facets. Each facet
+-- catches the light a little differently (faint highlight or shadow), and
+-- the facet edges become creases: a dark hairline with a bright ridge
+-- beside it. A few longer, bent creases run across the facets.
+-- Own LCG => identical pattern on every machine and every run.
+local st
+local function rnd()
+  st = (st * 1103515245 + 12345) % 2147483648
+  return st / 2147483648
+end
+local W, H = 215.9, 279.4           -- letter, mm
+local function f(x) return string.format("%.2f", x) end
+local function pt(p) return "(" .. f(p[1]) .. "mm," .. f(p[2]) .. "mm)" end
+
+local function seg(a, b, s, side)
+  local dx, dy = b[1] - a[1], b[2] - a[2]
+  local len = math.sqrt(dx*dx + dy*dy)
+  if len < 1e-6 then return end
+  local nx, ny = -dy / len * 0.26, dx / len * 0.26   -- ~0.26 mm normal
+  local a2 = {a[1] + side*nx, a[2] + side*ny}
+  local b2 = {b[1] + side*nx, b[2] + side*ny}
+  local a3 = {a[1] - side*nx*1.7, a[2] - side*ny*1.7}
+  local b3 = {b[1] - side*nx*1.7, b[2] - side*ny*1.7}
+  tex.sprint("\\draw[white, opacity=" .. f(0.16*s) ..
+    ", line width=0.45pt, line cap=round]" .. pt(a2) .. "--" .. pt(b2) .. ";")
+  tex.sprint("\\draw[creaseshade, opacity=" .. f(0.035*s) ..
+    ", line width=0.9pt, line cap=round]" .. pt(a3) .. "--" .. pt(b3) .. ";")
+  tex.sprint("\\draw[creaseshade, opacity=" .. f(0.10*s) ..
+    ", line width=0.2pt, line cap=round]" .. pt(a) .. "--" .. pt(b) .. ";")
+end
+
+-- A crease never runs the full facet edge: it starts and stops part-way,
+-- wanders slightly, and is strongest in the middle, fading at both ends.
+local function crease(a, b, s)
+  local t0, t1 = rnd() * 0.3, 1 - rnd() * 0.3
+  local dx, dy = b[1] - a[1], b[2] - a[2]
+  local len = math.sqrt(dx*dx + dy*dy)
+  if len < 1e-6 then return end
+  local ux, uy = -dy / len, dx / len
+  local n = 5
+  local side = (rnd() < 0.5) and 1 or -1
+  local prev
+  for k = 0, n do
+    local t = t0 + (t1 - t0) * k / n
+    local w = (k == 0 or k == n) and 0 or (rnd() - 0.5) * 1.2
+    local q = {a[1] + dx*t + ux*w, a[2] + dy*t + uy*w}
+    if prev then
+      local mid = (k - 0.5) / n
+      local taper = math.sin(math.pi * mid)          -- 0 at ends, 1 mid
+      seg(prev, q, s * taper * (0.55 + 0.6 * rnd()), side)
+    end
+    prev = q
+  end
+end
+
+local function facet(a, b, c, s)
+  local v = rnd() - 0.5
+  local col, op
+  if v > 0 then col, op = "white", v * 0.10 * s
+  else col, op = "creaseshade", -v * 0.045 * s end
+  tex.sprint("\\fill[" .. col .. ", opacity=" .. f(op) .. "]" ..
+    pt(a) .. "--" .. pt(b) .. "--" .. pt(c) .. "--cycle;")
+end
+
+function crumple(s, seed)
+  if s <= 0 then return end
+  st = seed
+  local nx, ny = 7, 9
+  local P = {}
+  for i = 0, nx do
+    P[i] = {}
+    for j = 0, ny do
+      local x, y = i * W / nx, j * H / ny
+      local jx = (i > 0 and i < nx) and (rnd() - 0.5) * 0.8 * W / nx or 0
+      local jy = (j > 0 and j < ny) and (rnd() - 0.5) * 0.8 * H / ny or 0
+      P[i][j] = {x + jx, y + jy}
+    end
+  end
+  local edges = {}
+  for i = 0, nx - 1 do
+    for j = 0, ny - 1 do
+      local a, b, c, d = P[i][j], P[i+1][j], P[i+1][j+1], P[i][j+1]
+      if rnd() < 0.5 then
+        facet(a, b, c, s); facet(a, c, d, s); edges[#edges+1] = {a, c}
+      else
+        facet(a, b, d, s); facet(b, c, d, s); edges[#edges+1] = {b, d}
+      end
+      if i > 0 then edges[#edges+1] = {a, d} end
+      if j > 0 then edges[#edges+1] = {a, b} end
+    end
+  end
+  for _, e in ipairs(edges) do
+    if rnd() < 0.42 then crease(e[1], e[2], s) end
+  end
+  -- a few long creases that bend as they cross the sheet
+  for k = 1, 4 do
+    local p = {rnd() * W, (rnd() < 0.5) and 0 or H}
+    if rnd() < 0.5 then p = {(rnd() < 0.5) and 0 or W, rnd() * H} end
+    local ang = math.atan(H/2 - p[2], W/2 - p[1]) + (rnd() - 0.5) * 1.4
+    for seg = 1, 5 do
+      local l = 25 + rnd() * 45
+      local q = {p[1] + l * math.cos(ang), p[2] + l * math.sin(ang)}
+      crease(p, q, s * 0.9)
+      p = q
+      ang = ang + (rnd() - 0.5) * 0.7
+      if p[1] < 0 or p[1] > W or p[2] < 0 or p[2] > H then break end
+    end
+  end
+end
+\end{luacode*}
+
+% ------------------------------------------------------ Paper texture ----
+% Laid & chain lines, evenly browned edges, light foxing (fixed seed).
+% A crease: soft shadow falling to one side, a bright ridge on the other,
+% and a faint, slightly irregular fold line between them.
+\definecolor{creaseshade}{HTML}{5A3A1C}
+\newcommand{\creaseH}[1]{% #1 = height from bottom
+  \foreach \i in {1,...,9}{
+    \pgfmathsetmacro{\op}{\creasestrength*0.045*(1-\i/10)}
+    \draw[creaseshade, opacity=\op, line width=0.35mm]
+      (0,{#1-\i*0.3mm}) -- (\paperwidth,{#1-\i*0.3mm});
+  }
+  \foreach \i in {1,...,5}{
+    \pgfmathsetmacro{\op}{\creasestrength*0.10*(1-\i/6)}
+    \draw[white, opacity=\op, line width=0.3mm]
+      (0,{#1+\i*0.28mm}) -- (\paperwidth,{#1+\i*0.28mm});
+  }
+  \draw[creaseshade, opacity={\creasestrength*0.22}, line width=0.3pt,
+        decorate, decoration={random steps, segment length=6mm, amplitude=0.12mm}]
+    (0,#1) -- (\paperwidth,#1);
+}
+\newcommand{\creaseV}[1]{% #1 = distance from left
+  \foreach \i in {1,...,9}{
+    \pgfmathsetmacro{\op}{\creasestrength*0.045*(1-\i/10)}
+    \draw[creaseshade, opacity=\op, line width=0.35mm]
+      ({#1+\i*0.3mm},0) -- ({#1+\i*0.3mm},\paperheight);
+  }
+  \foreach \i in {1,...,5}{
+    \pgfmathsetmacro{\op}{\creasestrength*0.10*(1-\i/6)}
+    \draw[white, opacity=\op, line width=0.3mm]
+      ({#1-\i*0.28mm},0) -- ({#1-\i*0.28mm},\paperheight);
+  }
+  \draw[creaseshade, opacity={\creasestrength*0.22}, line width=0.3pt,
+        decorate, decoration={random steps, segment length=6mm, amplitude=0.12mm}]
+    (#1,0) -- (#1,\paperheight);
+}
+
+\newcommand{\pagetexture}{%
+  \begin{tikzpicture}
+    \useasboundingbox (0,0) rectangle (\paperwidth,\paperheight);
+    \foreach \yy in {0,1,...,279}
+      \draw[foxing, opacity=0.014, line width=0.15pt]
+        (0,\yy mm) -- (\paperwidth,\yy mm);
+    \foreach \xx in {7.95,32.95,...,207.95}
+      \draw[foxing, opacity=0.04, line width=0.45pt]
+        (\xx mm,0) -- (\xx mm,\paperheight);
+    \foreach \i in {0,...,13}{
+      \pgfmathsetmacro{\op}{0.09*(1-\i/14)}
+      \draw[foxing, opacity=\op, line width=1.6mm]
+        ({\i*1.5mm+0.8mm},{\i*1.5mm+0.8mm}) rectangle
+        ({\paperwidth-\i*1.5mm-0.8mm},{\paperheight-\i*1.5mm-0.8mm});
+    }
+    \pgfmathsetseed{1684}
+    \foreach \k in {1,...,16}{
+      \pgfmathsetmacro{\fx}{rnd*21.59}
+      \pgfmathsetmacro{\fy}{rnd*27.94}
+      \pgfmathsetmacro{\fr}{0.06+rnd*0.32}
+      \pgfmathsetmacro{\fo}{0.02+rnd*0.035}
+      \fill[foxing, opacity=\fo] (\fx cm,\fy cm) circle (\fr cm);
+    }
+    % crumpling (drawn under the folds)
+    \begin{scope}
+      \clip (0,0) rectangle (\paperwidth,\paperheight);
+      \directlua{crumple(\crumple, \crumpleseed)}
+    \end{scope}
+    % creases (seeded separately so the fold line is identical every run)
+    \pgfmathsetseed{1688}
+    \ifcase\papercrease\relax
+    \or \creaseH{0.5\paperheight}
+    \or \creaseH{0.3333\paperheight}\creaseH{0.6667\paperheight}
+    \or \creaseH{0.5\paperheight}\creaseV{0.5\paperwidth}
+    \fi
+  \end{tikzpicture}%
+}
+\AddToShipoutPictureBG{\AtPageLowerLeft{\pagetexture}}
+
+% ------------------------------------------------------------- Rules ----
+% Centred printer's rule: hairline, short heavy bar, hairline.
+\newcommand{\printerrule}[1][.5]{%
+  \centerline{%
+    \rule[.5ex]{#1\linewidth}{.4pt}}}
+\newcommand{\triplerule}{%
+  \centerline{%
+    \rule[.55ex]{.16\linewidth}{.35pt}\hspace{.5em}%
+    \rule[.45ex]{.06\linewidth}{1pt}\hspace{.5em}%
+    \rule[.55ex]{.16\linewidth}{.35pt}}}
+
+% ------------------------------------------------------- Section heads ----
+% Centred, letter-spaced small capitals between two equal hairlines,
+% as in the article heads of the primer.
+\renewcommand{\section}[1]{%
+  \par\vspace{8pt}%
+  \centerline{%
+    \rule[.55ex]{.13\linewidth}{.35pt}\hspace{1.1em}%
+    \textls[60]{\textsc{#1}}%
+    \hspace{1.1em}\rule[.55ex]{.13\linewidth}{.35pt}}%
+  \par\nopagebreak\vspace{5pt}\nopagebreak}
+
+% ------------------------------------------------------------ Imprint ----
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[C]{\scriptsize\textls[110]{\textsc{printed for the author}}}
+
+% ------------------------------------------- Jake's macros, restyled ----
+\newcommand{\resumeItem}[1]{\item{#1}}
+
+\newcommand{\resumeSubheading}[4]{%
+  \item
+  \begin{tabular*}{\linewidth}[t]{@{}l@{\extracolsep{\fill}}r@{}}
+    \textls[30]{\textsc{#1}} & \textit{#2} \\
+    \textit{\small #3} & \textit{\small #4} \\
+  \end{tabular*}\vspace{-2pt}}
+
+\newcommand{\resumeSubSubheading}[2]{%
+  \item
+  \begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}r@{}}
+    \textit{\small #1} & \textit{\small #2} \\
+  \end{tabular*}\vspace{-2pt}}
+
+\newcommand{\resumeProjectHeading}[2]{%
+  \item
+  \begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}r@{}}
+    #1 & \textit{\small #2} \\
+  \end{tabular*}\vspace{-2pt}}
+
+\newcommand{\resumeSubItem}[1]{\resumeItem{#1}}
+
+\newcommand{\resumeSubHeadingListStart}{%
+  \begin{itemize}[leftmargin=0pt, label={}, itemsep=3pt, parsep=0pt, topsep=0pt]}
+\newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
+\newcommand{\resumeItemListStart}{%
+  \begin{itemize}[leftmargin=1.4em, labelsep=.5em, label={\small\textendash},
+                  itemsep=0pt, parsep=0pt, topsep=2pt, font=\small]\small}
+\newcommand{\resumeItemListEnd}{\end{itemize}}
+
+\newcommand{\sep}{\hspace{.9em}\textperiodcentered\hspace{.9em}}
+
+% ===========================================================================
+\begin{document}
+
+% ------------------------------------------------------------- Heading ----
+\begin{center}
+  {\small\textls[120]{\textsc{the curriculum vitæ of}}}\par
+  \vspace{.35em}
+  {\fontsize{26}{28}\selectfont\textls[40]{\textsc{Jake Ryan}}}\par
+  \vspace{.25em}
+  {\itshape student of the computational sciences}\par
+  \vspace{.5em}
+  {\small
+    123-456-7890\sep
+    \href{mailto:jake@su.edu}{jake@su.edu}\sep
+    \href{https://linkedin.com/in/jake}{linkedin.com/in/jake}\sep
+    \href{https://github.com/jake}{github.com/jake}}\par
+  \vspace{.6em}
+  \triplerule
+\end{center}
+\vspace{-10pt}
+
+% ----------------------------------------------------------- Education ----
+\section{Of Learning}
+  \resumeSubHeadingListStart
+    \resumeSubheading
+      {Southwestern University}{Georgetown, TX}
+      {Bachelor of Arts in Computer Science, Minor in Business}{Aug. 2018 -- May 2021}
+    \resumeSubheading
+      {Blinn College}{Bryan, TX}
+      {Associate's in Liberal Arts}{Aug. 2014 -- May 2018}
+  \resumeSubHeadingListEnd
+
+% ---------------------------------------------------------- Experience ----
+\section{Of Employments}
+  \resumeSubHeadingListStart
+
+    \resumeSubheading
+      {Undergraduate Research Assistant}{June 2020 -- Present}
+      {Texas A\&M University}{College Station, TX}
+      \resumeItemListStart
+        \resumeItem{Developed a REST API using FastAPI and PostgreSQL to store data from learning management systems}
+        \resumeItem{Developed a full-stack web application using Flask, React, PostgreSQL and Docker to analyze GitHub data}
+        \resumeItem{Explored ways to visualize GitHub collaboration in a classroom setting}
+      \resumeItemListEnd
+
+    \resumeSubheading
+      {Information Technology Support Specialist}{Sep. 2018 -- Present}
+      {Southwestern University}{Georgetown, TX}
+      \resumeItemListStart
+        \resumeItem{Communicate with managers to set up campus computers used on campus}
+        \resumeItem{Assess and troubleshoot computer problems brought by students, faculty and staff}
+        \resumeItem{Maintain upkeep of computers, classroom equipment, and 200 printers across campus}
+      \resumeItemListEnd
+
+    \resumeSubheading
+      {Artificial Intelligence Research Assistant}{May 2019 -- July 2019}
+      {Southwestern University}{Georgetown, TX}
+      \resumeItemListStart
+        \resumeItem{Explored methods to generate video game dungeons based off of \emph{The Legend of Zelda}}
+        \resumeItem{Developed a game in Java to test the generated dungeons}
+        \resumeItem{Contributed 50K+ lines of code to an established codebase via Git}
+        \resumeItem{Conducted a human subject study to determine which video game dungeon generation technique is enjoyable}
+        \resumeItem{Wrote an 8-page paper and gave multiple presentations on-campus}
+        \resumeItem{Presented virtually to the World Conference on Computational Intelligence}
+      \resumeItemListEnd
+
+  \resumeSubHeadingListEnd
+
+% ------------------------------------------------------------ Projects ----
+\section{Of Works \& Inventions}
+  \resumeSubHeadingListStart
+    \resumeProjectHeading
+      {\textls[30]{\textsc{Gitlytics}}\sep\emph{\small Python, Flask, React, PostgreSQL, Docker}}{June 2020 -- Present}
+      \resumeItemListStart
+        \resumeItem{Developed a full-stack web application using with Flask serving a REST API with React as the frontend}
+        \resumeItem{Implemented GitHub OAuth to get data from user's repositories}
+        \resumeItem{Visualized GitHub data to show collaboration}
+        \resumeItem{Used Celery and Redis for asynchronous tasks}
+      \resumeItemListEnd
+    \resumeProjectHeading
+      {\textls[30]{\textsc{Simple Paintball}}\sep\emph{\small Spigot API, Java, Maven, TravisCI, Git}}{May 2018 -- May 2020}
+      \resumeItemListStart
+        \resumeItem{Developed a Minecraft server plugin to entertain kids during free time for a previous job}
+        \resumeItem{Published plugin to websites gaining 2K+ downloads and an average 4.5/5-star review}
+        \resumeItem{Implemented continuous delivery using TravisCI to build the plugin upon new tags}
+        \resumeItem{Collaborated with Minecraft server administrators to suggest features and get feedback about the plugin}
+      \resumeItemListEnd
+  \resumeSubHeadingListEnd
+
+% -------------------------------------------------------------- Skills ----
+\section{Of Arts \& Instruments}
+  {\small
+  \begin{tabularx}{\linewidth}{@{}>{\itshape}l X@{}}
+    Languages       & Java, Python, C/C++, SQL (Postgres), JavaScript, HTML/CSS, R \\
+    Frameworks      & React, Node.js, Flask, JUnit, WordPress, Material-UI, FastAPI \\
+    Developer Tools & Git, Docker, TravisCI, Google Cloud Platform, VS Code, Visual Studio, PyCharm, IntelliJ, Eclipse \\
+    Libraries       & pandas, NumPy, Matplotlib \\
+  \end{tabularx}}
+
+\vspace{8pt}
+\triplerule
+\vspace{2pt}
+\centerline{\footnotesize\itshape Finis.}
+
+\end{document}
