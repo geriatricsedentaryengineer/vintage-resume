@@ -1,4 +1,4 @@
-# Vintage Jake's Resume
+# Vintage Resume
 
 Inspired by [vintage-latex](https://github.com/Foadsf/vintage-latex)
 
