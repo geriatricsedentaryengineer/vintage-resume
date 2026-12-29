@@ -11,6 +11,11 @@ Inspired by [vintage-latex](https://github.com/Foadsf/vintage-latex)
   <img src="page-example1.png" alt="Alt text">
 </p>
 
+<p align="center">
+  <img src="more-oldey-resume/paper.png" alt="Alt text">
+</p>
+
+
 
 ## License
 
