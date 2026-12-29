@@ -1,0 +1,112 @@
+%!TEX program = xelatex
+% Compile twice with XeLaTeX. Keep the fonts and paper.png beside main.tex.
+\documentclass[letterpaper,10pt]{article}
+\usepackage[hmargin=.81in,vmargin=.77in]{geometry}
+\usepackage{fontspec,graphicx,xcolor,eso-pic,tabularx}
+\usepackage[hidelinks,pdfauthor={Jake Ryan},pdftitle={Jake Ryan — Curriculum Vitae}]{hyperref}
+\setmainfont{CormorantGaramond}[
+ Path=./, Extension=.ttf, UprightFont=*_400Regular,
+ ItalicFont=*_400Regular_Italic, BoldFont=*_700Bold,
+ BoldItalicFont=*_700Bold_Italic, Ligatures=TeX]
+% All type and rules use black ink. Lower the opacity to increase fading.
+\newcommand{\inkopacity}{0.90}
+\AddToShipoutPictureBG{\AtPageLowerLeft{%
+  \raisebox{-8pt}{\includegraphics[width=\paperwidth,height=\dimexpr\paperheight+8pt\relax]{paper.png}}%
+  \special{pdf:put @resources << /ExtGState << /Ink << /ca \inkopacity\space /CA \inkopacity\space >> >> >>}%
+  \special{pdf:literal direct /Ink gs}}}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\newcommand{\gem}{\textcolor{black}{\raisebox{1.5pt}{\rotatebox{45}{\rule{3pt}{3pt}}}}}
+\newcommand{\sep}{\hspace{9pt}\gem\hspace{9pt}}
+\newcommand{\barline}{\textcolor{black}{\rule[3pt]{.14\linewidth}{.4pt}}}
+\renewcommand{\section}[1]{\par\vspace{8pt}
+  \centerline{\barline\,\gem\quad{\color{black}\bfseries\fontsize{11}{12}\selectfont
+  \addfontfeatures{LetterSpace=9}\MakeUppercase{#1}}\quad\gem\,\barline}\vspace{3pt}}
+\newcommand{\role}[1]{{\color{black}\bfseries\fontsize{12.1}{13}\selectfont #1}}
+\newcommand{\resumeSubheading}[4]{\par\addvspace{5pt}
+  \noindent\role{#1}\hfill\textit{#2}\par
+  \textit{#3}\hfill\textit{#4}\par}
+\newcommand{\resumeProjectHeading}[2]{\par\addvspace{5pt}#1\hfill\textit{#2}\par}
+\newcommand{\resumeItem}[1]{\par\hangindent=12pt\hangafter=1
+  \makebox[12pt][c]{\textcolor{black}{\raisebox{2pt}{\rotatebox{45}{\rule{2.15pt}{2.15pt}}}}}#1\par}
+\begin{document}
+\color{black}\fontsize{10.8}{12.45}\selectfont
+\centerline{\color{black}\bfseries\fontsize{9}{11}\selectfont\addfontfeatures{LetterSpace=17}THE CURRICULUM VITÆ OF}
+\vspace{2pt}
+\centerline{\color{black}\bfseries\fontsize{34}{35}\selectfont\addfontfeatures{LetterSpace=4}Jake Ryan}
+\vspace{2pt}
+\centerline{\itshape student of the computational sciences}
+\vspace{3pt}
+\centerline{123-456-7890\sep
+    \href{mailto:jake@su.edu}{jake@su.edu}\sep
+    \href{https://linkedin.com/in/jake}{linkedin.com/in/jake}\sep
+    \href{https://github.com/jake}{github.com/jake}}
+% ----------------------------------------------------------- Education ----
+\section{Of Learning}
+    \resumeSubheading
+      {Southwestern University}{Georgetown, TX}
+      {Bachelor of Arts in Computer Science, Minor in Business}{Aug. 2018 -- May 2021}
+    \resumeSubheading
+      {Blinn College}{Bryan, TX}
+      {Associate's in Liberal Arts}{Aug. 2014 -- May 2018}
+
+% ---------------------------------------------------------- Experience ----
+\section{Of Employments}
+
+    \resumeSubheading
+      {Undergraduate Research Assistant}{June 2020 -- Present}
+      {Texas A\&M University}{College Station, TX}
+        \resumeItem{Developed a REST API using FastAPI and PostgreSQL to store data from learning management systems}
+        \resumeItem{Developed a full-stack web application using Flask, React, PostgreSQL and Docker to analyze GitHub data}
+        \resumeItem{Explored ways to visualize GitHub collaboration in a classroom setting}
+
+    \resumeSubheading
+      {Information Technology Support Specialist}{Sep. 2018 -- Present}
+      {Southwestern University}{Georgetown, TX}
+        \resumeItem{Communicate with managers to set up campus computers used on campus}
+        \resumeItem{Assess and troubleshoot computer problems brought by students, faculty and staff}
+        \resumeItem{Maintain upkeep of computers, classroom equipment, and 200 printers across campus}
+
+    \resumeSubheading
+      {Artificial Intelligence Research Assistant}{May 2019 -- July 2019}
+      {Southwestern University}{Georgetown, TX}
+        \resumeItem{Explored methods to generate video game dungeons based off of \emph{The Legend of Zelda}}
+        \resumeItem{Developed a game in Java to test the generated dungeons}
+        \resumeItem{Contributed 50K+ lines of code to an established codebase via Git}
+        \resumeItem{Conducted a human subject study to determine which video game dungeon generation technique is enjoyable}
+        \resumeItem{Wrote an 8-page paper and gave multiple presentations on-campus}
+        \resumeItem{Presented virtually to the World Conference on Computational Intelligence}
+
+
+% ------------------------------------------------------------ Projects ----
+\section{Of Works \& Inventions}
+    \resumeProjectHeading
+      {\role{Gitlytics}\sep\emph{ Python, Flask, React, PostgreSQL, Docker}}{June 2020 -- Present}
+        \resumeItem{Developed a full-stack web application with Flask serving a REST API with React as the frontend}
+        \resumeItem{Implemented GitHub OAuth to get data from user's repositories}
+        \resumeItem{Visualized GitHub data to show collaboration}
+        \resumeItem{Used Celery and Redis for asynchronous tasks}
+    \resumeProjectHeading
+      {\role{Simple Paintball}\sep\emph{ Spigot API, Java, Maven, TravisCI, Git}}{May 2018 -- May 2020}
+        \resumeItem{Developed a Minecraft server plugin to entertain kids during free time for a previous job}
+        \resumeItem{Published plugin to websites gaining 2K+ downloads and an average 4.5/5-star review}
+        \resumeItem{Implemented continuous delivery using TravisCI to build the plugin upon new tags}
+        \resumeItem{Collaborated with Minecraft server administrators to suggest features and get feedback about the plugin}
+
+% -------------------------------------------------------------- Skills ----
+\section{Of Arts \& Instruments}
+  {
+  \begin{tabularx}{\linewidth}{@{}>{\color{black}\bfseries}l X@{}}
+    Languages       & Java, Python, C/C++, SQL (Postgres), JavaScript, HTML/CSS, R \\
+    Frameworks      & React, Node.js, Flask, JUnit, WordPress, Material-UI, FastAPI \\
+    Developer Tools & Git, Docker, TravisCI, Google Cloud Platform, VS Code, Visual Studio, PyCharm, IntelliJ, Eclipse \\
+    Libraries       & pandas, NumPy, Matplotlib \\
+  \end{tabularx}}
+
+\vspace{8pt}
+\centerline{\barline\quad\textit{Finis.}\quad\barline}
+\vspace{2pt}
+\centerline{\color{black}\fontsize{8}{10}\selectfont\addfontfeatures{LetterSpace=12}PRINTED FOR THE AUTHOR}
+
+\end{document}
